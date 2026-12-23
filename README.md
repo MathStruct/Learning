@@ -9,15 +9,15 @@ all, keeps the history reliably (`src/web/`). There is nothing to learn with it 
 
 ## The parts
 
-| where                 | what                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `src/core/events.ts`  | the history as events, and the file they are exchanged in                              |
-| `src/core/dates.ts`   | when each item is due, by FSRS-6; computed from the events, not stored                 |
-| `src/core/items.ts`   | what the sites publish                                                                 |
-| `src/core/queue.ts`   | what to ask today                                                                      |
-| `src/core/store.ts`   | the history in SQLite                                                                  |
-| `src/web/`            | the storage trial: SQLite in a worker, in the browser's private files (`opfs-sahpool`) |
-| `test/histories.json` | histories and the dates that must follow, for every program that computes dates        |
+| where                 | what                                                                            |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `src/core/events.ts`  | the history as events, and the file they are exchanged in                       |
+| `src/core/dates.ts`   | when each item is due, by FSRS-6; computed from the events, not stored          |
+| `src/core/items.ts`   | what the sites publish                                                          |
+| `src/core/queue.ts`   | what to ask today                                                               |
+| `src/web/store.ts`    | the history in the browser's IndexedDB                                          |
+| `src/web/`            | the storage trial                                                               |
+| `test/histories.json` | histories and the dates that must follow, for every program that computes dates |
 
 The formats are specified with the engine of the sites:
 [Q-SPEC-003 Items, Decks and Events](https://github.com/MathStruct/Icosahedrite/blob/main/vault/Project/Specifications/Q-SPEC-003%20Items%2C%20Decks%20and%20Events.md).

@@ -1,15 +1,10 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import sqlite3InitModule from "@sqlite.org/sqlite-wasm"
 import { dayOf, statesOf } from "../src/core/dates.ts"
 import { readEvents, stamp, writeEvents, type AnyEvent } from "../src/core/events.ts"
 import { currentIds, questionsOf, type ItemPage } from "../src/core/items.ts"
 import { queueOf } from "../src/core/queue.ts"
-import { Store } from "../src/core/store.ts"
-
-const sqlite3 = await sqlite3InitModule()
-const newStore = () => new Store(new sqlite3.oo1.DB(":memory:"))
 
 let ids = 0
 /** an answer on a day of January 2026, at noon */
@@ -63,33 +58,6 @@ test("a file is read back; other types are kept, broken lines reported, other fi
   assert.deepEqual(cut.bad, ["line 3: no JSON", "line 4: no object", "line 5: no `device`"])
   assert.throws(() => readEvents("a,b\n1,2"), /not a file of learning events/)
   assert.throws(() => readEvents('{"format":"mathstruct-events","version":2}'), /version 2/)
-})
-
-test("the store unites histories by id and keeps what was there", () => {
-  const [one, two] = [newStore(), newStore()]
-  const [a, b, c] = [answer("a", 1, "good"), answer("a", 3, "hard"), answer("b", 2, "easy")]
-  assert.deepEqual(one.add([b, a]), { added: 2, known: 0, differing: [] })
-  two.add([c, { ...b, ms: 5 }])
-  const { device, ...rest } = a
-  two.add([{ ...rest, device }])
-  const result = one.import(two.export())
-  assert.deepEqual(result, { added: 1, known: 1, differing: [b.id], bad: [] })
-  assert.deepEqual(one.events(), [a, c, b])
-  // and once more nothing changes
-  assert.equal(one.import(one.export()).known, 3)
-  assert.equal(one.count(), 3)
-})
-
-test("a batch with something that is no event adds nothing", () => {
-  const store = newStore()
-  assert.throws(() => store.add([answer("a", 1, "good"), { id: "z" } as AnyEvent]), /no `type`/)
-  assert.equal(store.count(), 0)
-})
-
-test("the installation keeps its word", () => {
-  const store = newStore()
-  assert.match(store.device(), /^[0-9a-f]{8}$/)
-  assert.equal(store.device(), store.device())
 })
 
 const ask = (events: AnyEvent[], names: string[], today: number, newPerDay = 2) =>

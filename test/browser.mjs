@@ -1,6 +1,6 @@
 /**
- * The storage in a real browser: what is stored outlives the browser, a second tab is refused
- * without harm, and nothing is stored before "Start". Needs a build and Playwright.
+ * The storage in a real browser: what is stored outlives the browser, two tabs share
+ * it, and nothing is stored before "Start". Needs a build and Playwright.
  */
 import assert from "node:assert/strict"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
@@ -51,8 +51,18 @@ try {
     page.evaluate(async () => {
       const names = []
       for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name)
+      for (const { name } of await indexedDB.databases()) names.push(name)
       return [...names, ...Object.keys(localStorage), document.cookie].filter(Boolean)
     })
+  assert.deepEqual(await stored(), [])
+  // what the first trial left goes
+  await page.evaluate(async () => {
+    await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle("learning-trial", { create: true })
+  })
+  await page.reload()
+  await page.waitForSelector("body[data-state=new]")
   assert.deepEqual(await stored(), [])
 
   await page.click("#start")
@@ -64,18 +74,18 @@ try {
   page = await visit(browser, "started")
   assert.match(await text(page), /Visits kept\s+2,/)
 
-  const second = await visit(browser, "failed")
-  assert.match(await text(second), /open in another tab/)
-  await second.close()
+  // two tabs share the history
+  const second = await visit(browser, "started")
+  assert.match(await text(second), /Visits kept\s+3,/)
 
   await page.click("#measure")
   await page.waitForFunction(() => /10,000 events/.test(document.body.innerText))
   await page.waitForSelector("#export:enabled")
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#export")])
   const file = await download.path()
-  assert.equal((await readFile(file, "utf8")).trim().split("\n").length, 3)
+  assert.equal((await readFile(file, "utf8")).trim().split("\n").length, 4)
   await page.setInputFiles("#file", file)
-  await page.waitForFunction(() => /0 new, 2 known/.test(document.body.innerText))
+  await page.waitForFunction(() => /0 new, 3 known/.test(document.body.innerText))
   console.log(await text(page))
 
   await page.click("#delete")
@@ -86,7 +96,7 @@ try {
   await page.click("#start")
   await page.waitForSelector("body[data-state=started]")
   await page.setInputFiles("#file", file)
-  await page.waitForFunction(() => /2 new, 0 known/.test(document.body.innerText))
+  await page.waitForFunction(() => /3 new, 0 known/.test(document.body.innerText))
   await browser.close()
   assert.deepEqual(
     requests.filter((url) => !url.startsWith(address) && !url.startsWith(`blob:${address}`)),
