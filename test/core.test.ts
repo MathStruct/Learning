@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { dayOf, statesOf } from "../src/core/dates.ts"
+import { dayOf, dueAfter, statesOf } from "../src/core/dates.ts"
 import { readEvents, stamp, writeEvents, type AnyEvent } from "../src/core/events.ts"
-import { currentIds, questionsOf, type ItemPage } from "../src/core/items.ts"
+import { cardsOf, currentIds, type ItemPage } from "../src/core/items.ts"
+import { cardsFor, collectionsOf, pagesOf, siteOf, type Site } from "../src/core/collections.ts"
 import { queueOf } from "../src/core/queue.ts"
 
 let ids = 0
@@ -111,7 +112,7 @@ test("questions of a page; a moved page keeps its history", () => {
       { id: "b", hash: "2", gaps: 2 },
     ],
   } as ItemPage
-  const questions = questionsOf("example.org/S", page)
+  const questions = cardsOf("example.org/S", page)
   assert.deepEqual(
     questions.map(({ id }) => id),
     ["example.org/S/f/New#a", "example.org/S/f/New#b~1", "example.org/S/f/New#b~2"],
@@ -124,4 +125,69 @@ test("questions of a page; a moved page keeps its history", () => {
   ]
   assert.deepEqual([...statesOf(events, current).keys()], ["example.org/S/f/New#a"])
   assert.equal(statesOf(events, current).values().next().value!.graded, jan(5))
+})
+
+test("the days after each grade are those the history then gives", () => {
+  const events = [answer("a", 1, "good")]
+  const at = "2026-01-03T12:00:00.000+01:00"
+  const due = dueAfter(events, "a", at, ["again", "good"])
+  for (const given of ["again", "good"] as const)
+    assert.equal(due[given], statesOf([...events, answer("a", 3, given)]).get("a")!.due)
+  assert.ok(due.again < due.good)
+})
+
+const list = (site: string, pages: string[], moved = {}): Site => ({
+  list: {
+    ...{ format: 1, site, title: site, styles: {}, moved },
+    pages: pages.map((page) => ({ page, title: page, hash: "1", bytes: 1, items: [] })),
+  },
+  decks: [],
+})
+
+test("collections: decks first, pages by number; a deck names items and other sites' pages", () => {
+  const one = list("example.org", ["C 10", "C 2"], { Old: "C 2" })
+  const two = list("example.org/S", ["P"])
+  one.decks = [
+    {
+      id: "example.org/decks/d",
+      title: "D",
+      items: ["example.org/C 10#b", "example.org/S/P", "example.org/Old#a", "example.net/X#y"],
+    },
+  ]
+  const sites = [one, two]
+  assert.deepEqual(
+    collectionsOf(one).map(({ id }) => id),
+    ["example.org/decks/d", "example.org/C 2", "example.org/C 10"],
+  )
+  assert.deepEqual(pagesOf("example.org/decks/d", sites), [
+    "example.org/C 10",
+    "example.org/S/P",
+    "example.org/C 2",
+    "example.net/X",
+  ])
+  assert.deepEqual(pagesOf("example.org/Old", sites), ["example.org/C 2"])
+  assert.equal(siteOf("example.org/S/P", sites), two)
+  assert.equal(siteOf("example.org/Some", sites), one)
+  assert.equal(siteOf("example.net/X", sites), undefined)
+
+  const page = (name: string, ...ids: string[]) =>
+    ({ page: name, title: name, items: ids.map((id) => ({ id, hash: "h", gaps: 0 })) }) as ItemPage
+  const pages = new Map([
+    ["example.org/C 10", page("C 10", "a", "b")],
+    ["example.org/C 2", page("C 2", "a", "b")],
+    ["example.org/S/P", page("P", "x", "y")],
+  ])
+  const ids = (chosen: string[]) => cardsFor(chosen, sites, pages).map(({ id }) => id)
+  assert.deepEqual(ids(["example.org/decks/d"]), [
+    "example.org/C 10#b",
+    "example.org/S/P#x",
+    "example.org/S/P#y",
+    "example.org/C 2#a",
+  ])
+  // each once, where it is first
+  assert.deepEqual(ids(["example.org/C 2", "example.org/decks/d"]).slice(0, 3), [
+    "example.org/C 2#a",
+    "example.org/C 2#b",
+    "example.org/C 10#b",
+  ])
 })

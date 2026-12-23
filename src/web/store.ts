@@ -1,4 +1,8 @@
-/** The history in the browser's IndexedDB. Events are only added (Q-SPEC-003 §6). */
+/**
+ * The browser's IndexedDB: the history, to which events are only added (Q-SPEC-003 §6), the
+ * learner's settings, and the sites' lists and pages that were chosen.
+ */
+import type { Site } from "../core/collections.ts"
 import {
   fault,
   inOrder,
@@ -7,6 +11,7 @@ import {
   writeEvents,
   type AnyEvent,
 } from "../core/events.ts"
+import type { ItemPage } from "../core/items.ts"
 
 export interface Added {
   added: number
@@ -14,6 +19,17 @@ export interface Added {
   known: number
   /** ids of those that were there and are not the same; what was there stays (§6.5) */
   differing: string[]
+}
+
+/** a page's items and the hash of the file they are from */
+export interface KeptPage {
+  hash: string
+  file: ItemPage
+}
+
+export interface Content {
+  sites: Map<string, Site>
+  pages: Map<string, KeptPage>
 }
 
 const result = <T>(request: IDBRequest<T>): Promise<T> =>
@@ -74,10 +90,16 @@ export class Store {
   }
 
   static async open(name: string): Promise<Store> {
-    const request = indexedDB.open(name, 1)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("event", { keyPath: "id" })
-      request.result.createObjectStore("setting")
+    const request = indexedDB.open(name, 2)
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion < 1) {
+        request.result.createObjectStore("event", { keyPath: "id" })
+        request.result.createObjectStore("setting")
+      }
+      if (oldVersion < 2) {
+        request.result.createObjectStore("site")
+        request.result.createObjectStore("page")
+      }
     }
     return new Store(await result(request))
   }
@@ -130,6 +152,44 @@ export class Store {
       const word = crypto.randomUUID().slice(0, 8)
       settings.add(word, "device")
       return word
+    })
+  }
+
+  async setting<T>(name: string): Promise<T | undefined> {
+    return result(this.#db.transaction("setting").objectStore("setting").get(name))
+  }
+
+  async set(name: string, value: unknown): Promise<void> {
+    const transaction = this.#db.transaction("setting", "readwrite")
+    await inOne(transaction, async () => {
+      transaction.objectStore("setting").put(value, name)
+    })
+  }
+
+  /** the sites' lists and the pages that are kept, by their ids */
+  async content(): Promise<Content> {
+    const transaction = this.#db.transaction(["site", "page"])
+    const all = async <T>(name: string) => {
+      const store = transaction.objectStore(name)
+      const [keys, values] = await Promise.all([result(store.getAllKeys()), result(store.getAll())])
+      return new Map(keys.map((key, i) => [String(key), values[i] as T]))
+    }
+    const [sites, pages] = await Promise.all([all<Site>("site"), all<KeptPage>("page")])
+    return { sites, pages }
+  }
+
+  /** these and no others */
+  async keep({ sites, pages }: Content): Promise<void> {
+    const transaction = this.#db.transaction(["site", "page"], "readwrite")
+    await inOne(transaction, async () => {
+      for (const [name, entries] of [
+        ["site", sites],
+        ["page", pages],
+      ] as const) {
+        const store = transaction.objectStore(name)
+        store.clear()
+        for (const [key, value] of entries) store.put(value, key)
+      }
     })
   }
 

@@ -31,18 +31,32 @@ export interface Question {
   hash: string
 }
 
+export interface Card extends Question {
+  item: Item
+  /** which of the item's gaps is asked */
+  gap?: number
+  /** the page it is on */
+  page: { id: string; title: string; lang: string }
+}
+
 /** what a page has to ask, in the order of its text; `site` as in the site's list */
-export const questionsOf = (site: string, { page, items }: ItemPage): Question[] =>
-  items.flatMap(({ id, hash, gaps }) => {
-    const item = `${site}/${page}#${id}`
-    if (!gaps) return [{ id: item, hash }]
-    return Array.from({ length: gaps }, (_, i) => ({ id: `${item}~${i + 1}`, hash }))
+export function cardsOf(site: string, { page, title, lang, items }: ItemPage): Card[] {
+  const on = { id: `${site}/${page}`, title, lang }
+  return items.flatMap((item): Card[] => {
+    const card = { id: `${on.id}#${item.id}`, hash: item.hash, item, page: on }
+    if (!item.gaps) return [card]
+    return Array.from({ length: item.gaps }, (_, i) => ({
+      ...card,
+      id: `${card.id}~${i + 1}`,
+      gap: i + 1,
+    }))
   })
+}
 
 /** an id without its gap */
 export const cardOf = (id: string): string => id.replace(/~\d+$/, "")
 
-/** the id of an item today, by the sites' lists of pages that have moved */
+/** the id of an item or a page today, by the sites' lists of pages that have moved */
 export function currentIds(
   lists: readonly { site: string; moved: Readonly<Record<string, string>> }[],
 ): (id: string) => string {
@@ -52,8 +66,7 @@ export function currentIds(
     ),
   )
   return (id) => {
-    const at = id.indexOf("#")
-    const to = at < 0 ? undefined : pages.get(id.slice(0, at))
-    return to === undefined ? id : to + id.slice(at)
+    const [page = "", ...rest] = id.split("#")
+    return [pages.get(page) ?? page, ...rest].join("#")
   }
 }

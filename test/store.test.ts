@@ -68,3 +68,23 @@ test("looking makes no database; deleting leaves none, though another tab has it
   await Store.delete("s")
   assert.equal(await storeExists("s"), false)
 })
+
+test("a trial's database of version 1 is taken over; content and settings are kept", async () => {
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.open("old", 1)
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("event", { keyPath: "id" }).add(answer("a", 1))
+      request.result.createObjectStore("setting").add("word", "device")
+    }
+    request.onsuccess = () => (request.result.close(), resolve())
+  })
+  const store = await Store.open("old")
+  assert.equal((await store.events()).length, 1)
+  assert.equal(await store.device(), "word")
+  await store.set("chosen", ["x"])
+  assert.deepEqual(await store.setting("chosen"), ["x"])
+  const page = { hash: "1", file: { page: "P" } as never }
+  await store.keep({ sites: new Map(), pages: new Map([["s/P", page]]) })
+  await store.keep({ sites: new Map(), pages: new Map([["s/Q", page]]) })
+  assert.deepEqual([...(await store.content()).pages.keys()], ["s/Q"])
+})
