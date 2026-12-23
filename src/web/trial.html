@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>MathStruct Learning: storage trial</title>
+    <link rel="stylesheet" href="trial.css" />
+    <script type="module" src="trial.js"></script>
+  </head>
+  <body data-state="loading">
+    <main>
+      <h1>Storage trial</h1>
+      <p>
+        MathStruct Learning will keep your learning history on your device. This page tries whether
+        your browser can do that. There is nothing to learn here yet.
+      </p>
+      <section class="new">
+        <p>
+          If you press Start, this page stores in your browser the time of each of your visits and a
+          random word that stands for this browser, nothing else. Nothing is sent anywhere. You can
+          delete it at any time.
+        </p>
+        <button id="start">Start</button>
+      </section>
+      <p class="deleted">Everything stored was deleted. Reload the page to start again.</p>
+      <p class="working">Opening the storage…</p>
+      <dl id="report" aria-live="polite"></dl>
+      <section class="started">
+        <button id="measure">Measure 10,000 events</button>
+        <button id="persist">Ask for lasting storage</button>
+        <button id="copy">Copy the results</button>
+        <p id="copied" role="status"></p>
+        <h2>The data</h2>
+        <button id="export">Export</button>
+        <button id="import">Import</button>
+        <button id="delete">Delete everything</button>
+        <input id="file" type="file" hidden />
+      </section>
+    </main>
+  </body>
+</html>

@@ -2,10 +2,12 @@
 import type { Day, ItemState } from "./dates.ts"
 import { cardOf, type Question } from "./items.ts"
 
-export interface Asked extends Question {
+export interface Reason {
   why: "due" | "open" | "new"
   /** its text is not what was graded last (§7.7) */
   changed: boolean
+  /** it was put off today */
+  putOff: boolean
 }
 
 export interface QueueOptions {
@@ -19,11 +21,11 @@ export interface QueueOptions {
  * the decks; last what was put off today. Of a card with gaps one is asked a day, since each shows
  * the others.
  */
-export function queueOf(
-  questions: readonly Question[],
+export function queueOf<Q extends Question>(
+  questions: readonly Q[],
   states: ReadonlyMap<string, ItemState>,
   { today, newPerDay }: QueueOptions,
-): Asked[] {
+): (Q & Reason)[] {
   const unique = [...new Map(questions.map((q) => [q.id, q])).values()]
   const stateOf = ({ id }: Question): ItemState => states.get(id) ?? { open: 0 }
 
@@ -39,8 +41,8 @@ export function queueOf(
   const fresh = unique.filter((q) => stateOf(q).begun === undefined)
 
   const taken = new Set(answered)
-  const oneOfEach = (list: readonly Question[], most = Infinity): Question[] => {
-    const found: Question[] = []
+  const oneOfEach = (list: readonly Q[], most = Infinity): Q[] => {
+    const found: Q[] = []
     for (const question of list) {
       if (found.length >= most) break
       const card = cardOf(question.id)
@@ -51,12 +53,13 @@ export function queueOf(
     return found
   }
   const asked = [...oneOfEach(due), ...oneOfEach(fresh, Math.max(0, newPerDay - begun))].map(
-    (question): Asked => {
-      const { open, begun, hash } = stateOf(question)
+    (question): Q & Reason => {
+      const { open, begun, hash, deferred } = stateOf(question)
       return {
         ...question,
         why: begun === undefined ? "new" : open ? "open" : "due",
         changed: hash !== undefined && hash !== question.hash,
+        putOff: deferred?.day === today,
       }
     },
   )

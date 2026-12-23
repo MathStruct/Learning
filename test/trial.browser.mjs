@@ -4,31 +4,15 @@
  */
 import assert from "node:assert/strict"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { serve } from "./server.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
-const types = {
-  html: "text/html",
-  js: "text/javascript",
-  css: "text/css",
-  wasm: "application/wasm",
-}
 const requests = []
-const server = createServer(async (request, response) => {
-  const name = request.url === "/" ? "index.html" : request.url.slice(1)
-  try {
-    const body = await readFile(path.join("dist", path.basename(name)))
-    // no headers but the type, like GitHub Pages
-    response.setHeader("Content-Type", types[name.split(".").at(-1)] ?? "text/plain")
-    response.end(body)
-  } catch {
-    response.writeHead(404).end()
-  }
-}).listen(0)
-const address = `http://localhost:${server.address().port}/`
+const server = await serve((name) => readFile(path.join("dist", path.basename(name))))
+const address = `${server.address}/`
 const profile = await mkdtemp(path.join(tmpdir(), "learning-"))
 
 const open = async () => {
@@ -38,7 +22,7 @@ const open = async () => {
 }
 const visit = async (browser, state) => {
   const page = await browser.newPage()
-  await page.goto(address)
+  await page.goto(`${address}trial.html`)
   await page.waitForSelector(`body[data-state=${state}]`)
   return page
 }
@@ -104,6 +88,6 @@ try {
   )
   console.log("ok")
 } finally {
-  server.close()
+  await server.stop()
   await rm(profile, { recursive: true, force: true })
 }

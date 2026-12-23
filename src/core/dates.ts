@@ -36,6 +36,21 @@ export interface ItemState {
 export const interval = (stability: number): number =>
   Math.min(3650, Math.max(1, Math.round(stability)))
 
+/** the day an item would be due after each grade given at `at` */
+export function dueAfter<Grade extends string>(
+  events: readonly AnyEvent[],
+  item: string,
+  at: string,
+  answers: readonly Grade[],
+): Record<Grade, Day> {
+  const answer = (given: string) => ({
+    ...{ id: "\uffff", type: "answer", at, device: "", item, hash: "", answer: given },
+  })
+  return Object.fromEntries(
+    answers.map((given) => [given, statesOf([...events, answer(given)]).get(item)!.due!]),
+  ) as Record<Grade, Day>
+}
+
 /** the answers that count, in order: those not taken back */
 export function answersOf(events: readonly AnyEvent[]): AnswerEvent[] {
   const undone = new Set(events.filter(({ type }) => type === "undo").map(({ event }) => event))
