@@ -1,0 +1,59 @@
+/** What the sites publish (Q-SPEC-003 §3, §4), as far as a queue needs it. */
+
+export interface Item {
+  id: string
+  kind: "flashcard" | "exercise" | "theorem" | "definition"
+  ask: "recall" | "fill" | "solve" | "prove" | "state"
+  title: string
+  front: string
+  back: string
+  hints: string[]
+  gaps: number
+  hidden: boolean
+  hash: string
+  needs: string[]
+  files: string[]
+  offline: boolean
+}
+
+export interface ItemPage {
+  format: 1
+  page: string
+  title: string
+  lang: string
+  items: Item[]
+}
+
+/** something to ask: an item, or one gap of it */
+export interface Question {
+  /** the id events have it by, with `~n` for a gap */
+  id: string
+  hash: string
+}
+
+/** what a page has to ask, in the order of its text; `site` as in the site's list */
+export const questionsOf = (site: string, { page, items }: ItemPage): Question[] =>
+  items.flatMap(({ id, hash, gaps }) => {
+    const item = `${site}/${page}#${id}`
+    if (!gaps) return [{ id: item, hash }]
+    return Array.from({ length: gaps }, (_, i) => ({ id: `${item}~${i + 1}`, hash }))
+  })
+
+/** an id without its gap */
+export const cardOf = (id: string): string => id.replace(/~\d+$/, "")
+
+/** the id of an item today, by the sites' lists of pages that have moved */
+export function currentIds(
+  lists: readonly { site: string; moved: Readonly<Record<string, string>> }[],
+): (id: string) => string {
+  const pages = new Map(
+    lists.flatMap(({ site, moved }) =>
+      Object.entries(moved).map(([from, to]) => [`${site}/${from}`, `${site}/${to}`]),
+    ),
+  )
+  return (id) => {
+    const at = id.indexOf("#")
+    const to = at < 0 ? undefined : pages.get(id.slice(0, at))
+    return to === undefined ? id : to + id.slice(at)
+  }
+}

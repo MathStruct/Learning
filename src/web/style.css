@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light dark;
+  font:
+    1.0625rem/1.5 system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 38rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+h1 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+h2 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.5rem;
+}
+button {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.4rem 1rem;
+  margin: 0 0.4rem 0.6rem 0;
+}
+dl:not(:empty) {
+  border-top: 1px solid GrayText;
+}
+dt {
+  font-weight: 600;
+  margin-top: 0.6rem;
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+body:not([data-state="new"]) .new,
+body:not([data-state="started"]) .started,
+body:not([data-state="working"]) .working,
+body:not([data-state="deleted"]) .deleted {
+  display: none;
+}
