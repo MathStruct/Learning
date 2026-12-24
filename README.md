@@ -19,6 +19,7 @@ these drawings' labels may look wrong without a network.
 | `src/core/items.ts`       | what the sites publish                                                          |
 | `src/core/queue.ts`       | what to ask today                                                               |
 | `src/core/collections.ts` | what can be chosen: decks and pages                                             |
+| `src/core/paths.ts`       | what requires what, and the order that follows                                  |
 | `src/web/main.ts`         | the screens                                                                     |
 | `src/web/app.ts`          | what was chosen, the history, and what follows                                  |
 | `src/web/library.ts`      | gets the sites' files and keeps them; the list of sites is here                 |

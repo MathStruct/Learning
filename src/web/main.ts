@@ -3,7 +3,7 @@ import { collectionsOf, type Collection, type Site } from "../core/collections.t
 import { dueAfter, type Day } from "../core/dates.ts"
 import type { Answer } from "../core/events.ts"
 import { App, type Asked } from "./app.ts"
-import { button, h, many, published } from "./dom.ts"
+import { button, h, listed, many, published } from "./dom.ts"
 import { addressOf, getSite, known } from "./library.ts"
 
 const app = await App.start()
@@ -196,9 +196,36 @@ function chosenRow({ id, title }: Collection) {
   return h(
     "li",
     {},
-    h("div", {}, h("strong", {}, title), h("small", {}, `${begun} of ${cards.length} begun`)),
+    h(
+      "div",
+      {},
+      h("strong", {}, title),
+      h("small", {}, `${begun} of ${cards.length} begun`),
+      groundwork(id, title),
+    ),
     remove,
   )
+}
+
+/** what a collection builds on and the learner has not chosen */
+function groundwork(id: string, title: string) {
+  const missing = app.missingFor(id)
+  if (!missing.length) return undefined
+  const names = missing.slice(0, 3).map(({ title }) => title)
+  if (missing.length > names.length) names.push(`${missing.length - names.length} more`)
+  const add = button(
+    missing.length > 1 ? "Add them" : "Add it",
+    () => {
+      void during(add, "Adding…", async () => {
+        await app.choose([...app.chosen, ...missing.map(({ id }) => id)])
+        today()
+        say(`Added what ${title} builds on. New cards from there come first.`)
+      })
+    },
+    "plain",
+  )
+  add.ariaLabel = `Add what ${title} builds on`
+  return h("small", { className: "groundwork" }, `Builds on ${listed(names)}. `, add)
 }
 
 // the choice of collections
@@ -433,6 +460,8 @@ function ask(card: Asked, left?: number) {
     bar.prepend(hint)
   }
   const about = whyAsked(card)
+  // before the solution of an open one, what it builds on (Q-ADR-0011 §2)
+  const needs = card.why === "open" ? app.requiredBy(page.id) : []
   show(
     h(
       "p",
@@ -444,6 +473,24 @@ function ask(card: Asked, left?: number) {
     heading(long ? item.title : "Card", long ? "" : "unseen"),
     about ? h("p", { className: "about" }, about) : undefined,
     h("article", {}, front, hintList, back),
+    needs.length > 0 &&
+      h(
+        "aside",
+        {},
+        h("h2", {}, "It builds on"),
+        h(
+          "ul",
+          {},
+          ...needs.map(({ id, title, cards, begun }) =>
+            h(
+              "li",
+              {},
+              outside(title, addressOf(id)),
+              cards > 0 && h("small", {}, ` ${begun} of ${cards} cards begun`),
+            ),
+          ),
+        ),
+      ),
     bar,
   )
   keys = {

@@ -1,5 +1,13 @@
 /** What a learner can choose: the decks and the pages of the sites (Q-SPEC-003 §3, §5). */
-import { cardOf, cardsOf, currentIds, type Card, type Item, type ItemPage } from "./items.ts"
+import {
+  cardOf,
+  cardsOf,
+  currentIds,
+  isKnown,
+  type Card,
+  type Item,
+  type ItemPage,
+} from "./items.ts"
 
 /** `static/items.json` */
 export interface ItemList {
@@ -8,6 +16,8 @@ export interface ItemList {
   title: string
   styles: Record<string, string[]>
   moved: Record<string, string>
+  /** what pages require (§9); left out if there is nothing */
+  requires?: Record<string, { page: string; title: string }[]>
   pages: {
     page: string
     title: string
@@ -43,7 +53,12 @@ const byTitle = new Intl.Collator("en", { numeric: true })
 export const collectionsOf = ({ list, decks }: Site): Collection[] => [
   ...decks.map(({ items, ...deck }) => ({ ...deck, count: items.length })),
   ...list.pages
-    .map(({ page, title, items }) => ({ id: `${list.site}/${page}`, title, count: items.length }))
+    .map(({ page, title, items }) => ({
+      id: `${list.site}/${page}`,
+      title,
+      count: items.filter(isKnown).length,
+    }))
+    .filter(({ count }) => count > 0)
     .sort((a, b) => byTitle.compare(a.title, b.title)),
 ]
 

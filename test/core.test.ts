@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { dayOf, dueAfter, statesOf } from "../src/core/dates.ts"
 import { readEvents, stamp, writeEvents, type AnyEvent } from "../src/core/events.ts"
-import { cardsOf, currentIds, type ItemPage } from "../src/core/items.ts"
+import { cardsOf, currentIds, type Card, type ItemPage } from "../src/core/items.ts"
 import { cardsFor, collectionsOf, pagesOf, siteOf, type Site } from "../src/core/collections.ts"
+import { inOrderOfWay, missingFor, requiredBy, wayTo } from "../src/core/paths.ts"
 import { openOf, queueOf } from "../src/core/queue.ts"
 
+const flash = { kind: "flashcard", ask: "recall" } as const
 let ids = 0
 /** an answer on a day of January 2026, at noon */
 const answer = (item: string, day: number, answer: string, more: object = {}): AnyEvent => ({
@@ -108,10 +110,11 @@ test("questions of a page; a moved page keeps its history", () => {
   const page = {
     page: "f/New",
     items: [
-      { id: "a", hash: "1", gaps: 0 },
-      { id: "b", hash: "2", gaps: 2 },
+      { ...flash, id: "a", hash: "1", gaps: 0 },
+      { ...flash, id: "b", hash: "2", gaps: 2 },
+      { id: "p", kind: "program", ask: "play", hash: "3", gaps: 0 },
     ],
-  } as ItemPage
+  } as unknown as ItemPage
   const questions = cardsOf("example.org/S", page)
   assert.deepEqual(
     questions.map(({ id }) => id),
@@ -139,7 +142,13 @@ test("the days after each grade are those the history then gives", () => {
 const list = (site: string, pages: string[], moved = {}): Site => ({
   list: {
     ...{ format: 1, site, title: site, styles: {}, moved },
-    pages: pages.map((page) => ({ page, title: page, hash: "1", bytes: 1, items: [] })),
+    pages: pages.map((page) => ({
+      page,
+      title: page,
+      hash: "1",
+      bytes: 1,
+      items: [{ id: "a", title: "a", kind: "flashcard" }],
+    })),
   },
   decks: [],
 })
@@ -171,7 +180,11 @@ test("collections: decks first, pages by number; a deck names items and other si
   assert.equal(siteOf("example.net/X", sites), undefined)
 
   const page = (name: string, ...ids: string[]) =>
-    ({ page: name, title: name, items: ids.map((id) => ({ id, hash: "h", gaps: 0 })) }) as ItemPage
+    ({
+      page: name,
+      title: name,
+      items: ids.map((id) => ({ ...flash, id, hash: "h", gaps: 0 })),
+    }) as ItemPage
   const pages = new Map([
     ["example.org/C 10", page("C 10", "a", "b")],
     ["example.org/C 2", page("C 2", "a", "b")],
@@ -211,4 +224,31 @@ test("the open ones, longest open first; solving one takes it off the list", () 
       ["a", jan(4), true],
     ],
   )
+})
+
+test("the way to a goal: what it requires first, through pages without items, circles broken", () => {
+  const site = list("example.org/S", ["Goal", "Step", "Base", "Apart"])
+  const need = (...pages: string[]) => pages.map((page) => ({ page, title: `T ${page}` }))
+  site.list.requires = {
+    Goal: need("Text", "Base"),
+    Text: need("Step"),
+    Step: need("Base"),
+    Base: need("Goal"),
+  }
+  const at = (page: string) => `example.org/S/${page}`
+  const names = (found: { id: string }[]) =>
+    found.map(({ id }) => id.slice("example.org/S/".length))
+  assert.deepEqual(requiredBy(at("Goal"), [site])[0], { id: at("Text"), title: "T Text" })
+  assert.deepEqual(names(wayTo([at("Goal")], [site])), ["Base", "Step", "Text"])
+  assert.deepEqual(names(missingFor([at("Goal")], [site])), ["Base", "Step"])
+  assert.deepEqual(wayTo([at("Apart"), "elsewhere.org/X"], [site]), [])
+
+  const cards = ["Goal#1", "Apart#1", "Goal#2", "Base#1", "Step#1"].map((name) => ({
+    id: at(name),
+    page: { id: at(name.split("#")[0]!) },
+  })) as Card[]
+  const ordered = inOrderOfWay(cards, [site])
+  assert.deepEqual(names(ordered), ["Base#1", "Step#1", "Goal#1", "Apart#1", "Goal#2"])
+  delete site.list.requires
+  assert.deepEqual(inOrderOfWay(cards, [site]), cards)
 })
