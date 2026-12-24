@@ -27,7 +27,10 @@ const pages = {
     title: "Chapter 2 Exercises",
     items: [
       item({ id: "a", title: "Exercise 2.1", front: "<p>Do A.</p>", hints: ["<p>Look.</p>"] }),
-      item({ id: "b", title: "Exercise 2.2", front: "<p>Do B.</p>", needs: ["katex"] }),
+      item({
+        ...{ id: "b", title: "Exercise 2.2", front: "<p>Do B.</p>", needs: ["katex"] },
+        hints: ["<p>Think.</p>"],
+      }),
       item({ id: "c", title: "Exercise 2.3", front: "<p>Do C.</p>" }),
     ],
   },
@@ -160,6 +163,23 @@ try {
   await page.goto(`${address}#`)
   assert.equal(await counts(), "1 put off")
 
+  // the list of what is open; one is tried early, left, tried again and solved, and that undone
+  await page.getByRole("link", { name: "1 card still open" }).click()
+  await sees(/Chapter 2 Exercises · open since .* · back tomorrow · 1 hint/)
+  await press("Try Exercise 2.2 now")
+  await sees(/^Still open, since /)
+  assert.equal(await page.locator(".bar button").first().innerText(), "Hint")
+  assert.equal(await page.getByRole("button", { name: "Not now" }).count(), 0)
+  await page.getByRole("link", { name: "Back to the list" }).click()
+  await press("Try Exercise 2.2 now")
+  await press("Show solution")
+  await page.getByRole("button", { name: /^Good/ }).click()
+  await sees("Nothing is open")
+  await press("Undo")
+  await sees("Taken back.")
+  await sees("Exercise 2.2")
+  await page.goto(`${address}#`)
+
   // without the sites and the app's host; the worker has the files once it is ready
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
   await page.waitForFunction(async () => (await (await caches.open("content")).keys()).length === 2)
@@ -224,17 +244,29 @@ try {
   const events = (await readFile(backup, "utf8")).trim().split("\n").slice(1).map(JSON.parse)
   assert.deepEqual(
     events.map(({ type, answer }) => answer ?? type),
-    ["good", "undo", "easy", "unknown-hidden", "not-now", "again", "not-now", "hard", "good"],
+    [
+      "good",
+      "undo",
+      "easy",
+      "unknown-hidden",
+      "not-now",
+      "good",
+      "undo",
+      "again",
+      "not-now",
+      "hard",
+      "good",
+    ],
   )
   assert.equal(events[0].hints, 1)
-  assert.equal(events[7].item, `${id}/Cards#g~1`)
+  assert.equal(events[9].item, `${id}/Cards#g~1`)
   await press("Delete everything")
   await page.locator("dialog").getByRole("button", { name: "Delete everything" }).click()
   await sees("Choose where to begin")
   assert.deepEqual(await stored(), [])
   await page.goto(`${address}#settings`)
   await page.setInputFiles("#file", backup)
-  await sees("9 new answers")
+  await sees("11 new answers")
   await press("Add them")
   await page.getByText("not in your collections").waitFor({ state: "detached" })
   await page.goto(`${address}#`)

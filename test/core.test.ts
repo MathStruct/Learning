@@ -5,7 +5,7 @@ import { dayOf, dueAfter, statesOf } from "../src/core/dates.ts"
 import { readEvents, stamp, writeEvents, type AnyEvent } from "../src/core/events.ts"
 import { cardsOf, currentIds, type ItemPage } from "../src/core/items.ts"
 import { cardsFor, collectionsOf, pagesOf, siteOf, type Site } from "../src/core/collections.ts"
-import { queueOf } from "../src/core/queue.ts"
+import { openOf, queueOf } from "../src/core/queue.ts"
 
 let ids = 0
 /** an answer on a day of January 2026, at noon */
@@ -190,4 +190,25 @@ test("collections: decks first, pages by number; a deck names items and other si
     "example.org/C 2#b",
     "example.org/C 10#b",
   ])
+})
+
+test("the open ones, longest open first; solving one takes it off the list", () => {
+  const events = [
+    answer("b", 2, "unknown-hidden"),
+    answer("b", 3, "unknown-hidden"),
+    answer("a", 1, "unknown-hidden"),
+    answer("a", 2, "good"),
+    answer("a", 4, "unknown-hidden"),
+    answer("c", 1, "unknown-hidden"),
+    answer("c", 2, "hard"),
+  ]
+  const states = statesOf(events)
+  const names = ["a", "b", "c", "d"].map((id) => ({ id, hash: "new" }))
+  assert.deepEqual(
+    openOf(names, states).map(({ id, changed }) => [id, states.get(id)!.openSince, changed]),
+    [
+      ["b", jan(2), false],
+      ["a", jan(4), true],
+    ],
+  )
 })

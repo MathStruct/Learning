@@ -10,6 +10,24 @@ export interface Reason {
   putOff: boolean
 }
 
+const isChanged = ({ hash }: Question, state?: ItemState): boolean =>
+  state?.hash !== undefined && state.hash !== hash
+
+/** the open items, due or not, those open longest first */
+export const openOf = <Q extends Question>(
+  questions: readonly Q[],
+  states: ReadonlyMap<string, ItemState>,
+): (Q & Reason)[] =>
+  questions
+    .filter(({ id }) => states.get(id)?.open)
+    .map((question) => ({
+      ...question,
+      why: "open" as const,
+      changed: isChanged(question, states.get(question.id)),
+      putOff: false,
+    }))
+    .sort((a, b) => states.get(a.id)!.openSince! - states.get(b.id)!.openSince!)
+
 export interface QueueOptions {
   today: Day
   /** how many items may be begun in a day */
@@ -54,11 +72,11 @@ export function queueOf<Q extends Question>(
   }
   const asked = [...oneOfEach(due), ...oneOfEach(fresh, Math.max(0, newPerDay - begun))].map(
     (question): Q & Reason => {
-      const { open, begun, hash, deferred } = stateOf(question)
+      const { open, begun, deferred } = stateOf(question)
       return {
         ...question,
         why: begun === undefined ? "new" : open ? "open" : "due",
-        changed: hash !== undefined && hash !== question.hash,
+        changed: isChanged(question, stateOf(question)),
         putOff: deferred?.day === today,
       }
     },

@@ -19,6 +19,8 @@ export interface ItemState {
   due?: Day
   /** how many "don't know, keep it hidden" in a row; 0 if it is not open */
   open: number
+  /** the day of the first of them */
+  openSince?: Day
   /** the day of the last of them that counted */
   opened?: Day
   /** as the scheduler has it; none before the first grade */
@@ -83,6 +85,7 @@ export function statesOf(
     if (!grade) {
       // several on a day are one, as with grades
       if (state.open && day <= state.opened!) return
+      if (!state.open) state.openSince = day
       state.open++
       state.opened = day
       state.due = day + pauses[Math.min(state.open, pauses.length) - 1]!
