@@ -51,6 +51,7 @@ const pages = {
     ],
   },
 }
+const requires = { "Exercises/Two": [{ page: "Notes/One", title: "Note One" }] }
 const publish = () => {
   const list = Object.entries(pages).map(([page, { title, items }]) => {
     const file = JSON.stringify({ format: 1, page, title, lang: "en", items })
@@ -59,7 +60,7 @@ const publish = () => {
     return { page, title, hash, bytes: file.length, items }
   })
   const styles = { katex: [`${sites.address}${base}/static/build/k.css`] }
-  const all = { format: 1, site: id, title: "A Wiki", styles, moved: {}, pages: list }
+  const all = { format: 1, site: id, title: "A Wiki", styles, moved: {}, requires, pages: list }
   files.set(`${base}/static/items.json`, JSON.stringify(all))
 }
 let sites = await serve((name) => files.get(name))
@@ -170,6 +171,12 @@ try {
   await sees(/^Still open, since /)
   assert.equal(await page.locator(".bar button").first().innerText(), "Hint")
   assert.equal(await page.getByRole("button", { name: "Not now" }).count(), 0)
+  // what it builds on, before the solution
+  await sees("It builds on")
+  assert.equal(
+    await page.getByRole("link", { name: "Note One" }).getAttribute("href"),
+    `${sites.address}${base}/Notes/One`,
+  )
   await page.getByRole("link", { name: "Back to the list" }).click()
   await press("Try Exercise 2.2 now")
   await press("Show solution")
@@ -272,6 +279,28 @@ try {
   await page.goto(`${address}#`)
   // five cards were begun today, the number for a day unless one sets another
   assert.equal(await counts(), "The next card comes tomorrow.")
+
+  // what a collection builds on is offered, and comes first
+  await press("Remove Chapter 10 Cards")
+  await sees("Chapter 10 Cards is removed.")
+  assert.equal(await page.getByText(/^Builds on/).count(), 0)
+  requires["Notes/One"] = [{ page: "Cards", title: "Chapter 10 Cards" }]
+  pages.Cards.items.push(
+    item({ id: "y", kind: "flashcard", ask: "recall", title: "New", front: "<p>First.</p>" }),
+    item({ id: "p", kind: "program", ask: "play", title: "Runs", front: "<p>Runs.</p>" }),
+  )
+  pages["Exercises/Two"].items.push(item({ id: "e", title: "Exercise 2.5", front: "<p>Do E.</p>" }))
+  publish()
+  await page.reload()
+  await sees("Builds on Chapter 10 Cards.")
+  await press("Add what Chapter 2 Exercises builds on")
+  await sees("Added what Chapter 2 Exercises builds on.")
+  assert.equal(await page.getByText(/^Builds on/).count(), 0)
+  // begun: a (not today's order), b, c, g~1, x; new: y before d and e, and no program
+  await press(/^Learn \d+ more new cards$/)
+  await sees("First.")
+  await press("Not now")
+  await sees(/^Do [DE]\.$/)
 
   const strange = requests.filter(
     (url) => ![address, sites.address, `blob:${address}`].some((own) => url.startsWith(own)),

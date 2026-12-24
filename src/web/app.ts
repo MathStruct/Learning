@@ -3,6 +3,7 @@ import { cardsFor, type Site } from "../core/collections.ts"
 import { dayOf, statesOf, type Day, type ItemState } from "../core/dates.ts"
 import { readEvents, stamp, type Answer, type AnswerEvent, type AnyEvent } from "../core/events.ts"
 import { currentIds, type Card } from "../core/items.ts"
+import { inOrderOfWay, missingFor, requiredBy, type Requirement } from "../core/paths.ts"
 import { openOf, queueOf, type Reason } from "../core/queue.ts"
 import { getContent, getSite, keepFiles, stylesOf } from "./library.ts"
 import { Store, storeExists, type Content } from "./store.ts"
@@ -61,7 +62,7 @@ export class App {
 
   #compute() {
     const pages = new Map([...this.content.pages].map(([id, { file }]) => [id, file]))
-    this.cards = cardsFor(this.chosen, this.sites, pages)
+    this.cards = inOrderOfWay(cardsFor(this.chosen, this.sites, pages), this.sites)
     this.states = statesOf(this.events, this.current)
     for (const href of stylesOf(this.content)) {
       if (document.querySelector(`link[href="${CSS.escape(href)}"]`)) continue
@@ -77,6 +78,22 @@ export class App {
   cardsOf(collection: string): Card[] {
     const pages = new Map([...this.content.pages].map(([id, { file }]) => [id, file]))
     return cardsFor([collection], this.sites, pages)
+  }
+
+  /** what a page requires, and how many of the chosen cards there are begun */
+  requiredBy(page: string): (Requirement & { cards: number; begun: number })[] {
+    return requiredBy(page, this.sites).map((requirement) => {
+      const cards = this.cards.filter((card) => card.page.id === requirement.id)
+      const begun = cards.filter(({ id }) => this.states.get(id)?.begun !== undefined)
+      return { ...requirement, cards: cards.length, begun: begun.length }
+    })
+  }
+
+  /** what a collection builds on that has cards, none of them chosen */
+  missingFor(collection: string): Requirement[] {
+    const have = new Set(this.cards.map(({ page }) => page.id))
+    const pages = [...new Set(this.cardsOf(collection).map(({ page }) => page.id))]
+    return missingFor(pages, this.sites).filter(({ id }) => !have.has(id))
   }
 
   /** the events of one item, by its id today */
