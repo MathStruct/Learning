@@ -112,13 +112,21 @@ test("questions of a page; a moved page keeps its history", () => {
     items: [
       { ...flash, id: "a", hash: "1", gaps: 0 },
       { ...flash, id: "b", hash: "2", gaps: 2 },
-      { id: "p", kind: "program", ask: "play", hash: "3", gaps: 0 },
+      { id: "p", kind: "program", ask: "play", hash: "3", gaps: 0, program: { module: "m" } },
+      // no module, and kinds to come
+      { id: "q", kind: "program", ask: "play", hash: "4", gaps: 0 },
+      { ...flash, id: "r", ask: "sing", hash: "5", gaps: 0 },
     ],
   } as unknown as ItemPage
   const questions = cardsOf("example.org/S", page)
   assert.deepEqual(
     questions.map(({ id }) => id),
-    ["example.org/S/f/New#a", "example.org/S/f/New#b~1", "example.org/S/f/New#b~2"],
+    [
+      "example.org/S/f/New#a",
+      "example.org/S/f/New#b~1",
+      "example.org/S/f/New#b~2",
+      "example.org/S/f/New#p",
+    ],
   )
   const current = currentIds([{ site: "example.org/S", moved: { Old: "f/New" } }])
   assert.equal(current("example.org/T/Old#a"), "example.org/T/Old#a")

@@ -1,8 +1,8 @@
 /** What the sites publish (Q-SPEC-003 §3, §4), as far as a queue needs it. */
 
 /** what this app can ask; an item of another kind is left out (§8.3) */
-const kinds = ["flashcard", "exercise", "theorem", "definition"] as const
-const asks = ["recall", "fill", "solve", "prove", "state"] as const
+const kinds = ["flashcard", "exercise", "theorem", "definition", "program"] as const
+const asks = ["recall", "fill", "solve", "prove", "state", "play"] as const
 export const isKnown = ({ kind }: Pick<Item, "kind">): boolean => kinds.includes(kind)
 
 export interface Item {
@@ -19,6 +19,8 @@ export interface Item {
   needs: string[]
   files: string[]
   offline: boolean
+  /** a card that runs (§8) */
+  program?: { module: string; parameters: Record<string, unknown> }
 }
 
 export interface ItemPage {
@@ -49,6 +51,7 @@ export function cardsOf(site: string, { page, title, lang, items }: ItemPage): C
   const on = { id: `${site}/${page}`, title, lang }
   return items.flatMap((item): Card[] => {
     if (!isKnown(item) || !asks.includes(item.ask)) return []
+    if (item.ask === "play" && !item.program) return []
     const card = { id: `${on.id}#${item.id}`, hash: item.hash, item, page: on }
     if (!item.gaps) return [card]
     return Array.from({ length: item.gaps }, (_, i) => ({

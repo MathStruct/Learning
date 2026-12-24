@@ -287,6 +287,12 @@ article {
   :focus {
     outline: none;
   }
+  .program {
+    display: block;
+    width: 100%;
+    height: 6rem;
+    border: 0;
+  }
   blockquote {
     margin: 1rem 0;
     padding-left: 1rem;

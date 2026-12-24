@@ -181,7 +181,11 @@ export class App {
     return id
   }
 
-  answer(card: Card, answer: Answer, seen: Pick<AnswerEvent, "hints" | "ms">): Promise<string> {
+  answer(
+    card: Card,
+    answer: Answer,
+    seen: Pick<AnswerEvent, "hints" | "ms" | "seed">,
+  ): Promise<string> {
     const revealed = answer !== "unknown-hidden" && answer !== "not-now"
     const { id: item, hash } = card
     return this.#record({ type: "answer", item, hash, answer, revealed, ...seen })
