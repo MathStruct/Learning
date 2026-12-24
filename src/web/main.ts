@@ -22,6 +22,11 @@ const inDays = (day: Day, today = app.now().today): string => {
   return `in ${Math.round(days / 365)} years`
 }
 
+const dateOf = (day: Day) =>
+  new Date(day * 86_400_000).toLocaleDateString("en", {
+    ...{ day: "numeric", month: "long", timeZone: "UTC" },
+  })
+
 /** says something, with what can be done about it, until the next thing happens */
 function say(text = "", ...more: Node[]) {
   status.replaceChildren(text, ...more)
@@ -75,6 +80,7 @@ function today() {
           h("p", {}, nextDue()),
           moreNew(),
         ),
+    openLink(),
     reminder(),
     h("h2", {}, "Your collections"),
     h("ul", { className: "rows" }, ...chosenCollections().map(chosenRow)),
@@ -102,6 +108,55 @@ function moreNew() {
     await app.set("extra", { day: today, count: before + count })
     go("#review")
   })
+}
+
+function openLink() {
+  const count = app.open().length
+  return count ? h("p", {}, link(`${many(count, "card")} still open`, "#open")) : undefined
+}
+
+// what is still open
+
+/** the one chosen from the list, asked though it is not due */
+let tried: string | undefined
+
+function open() {
+  const cards = app.open()
+  show(
+    heading(cards.length ? "Still open" : "Nothing is open"),
+    h(
+      "p",
+      {},
+      cards.length
+        ? "You did not know these and kept their solutions hidden. Each comes back by itself; you can also try one now."
+        : "What you answer with “Don’t know, keep it hidden” is listed here until you solve it.",
+    ),
+    h("ul", { className: "rows" }, ...cards.map(openRow)),
+    h("p", {}, link("Back", "#", "button")),
+  )
+}
+
+function openRow({ id, item, page }: Asked) {
+  const { open, openSince, due } = app.states.get(id)!
+  const { today } = app.now()
+  const about = [
+    page.title,
+    `open since ${dateOf(openSince!)}`,
+    open > 1 && `tried ${open} times`,
+    due! <= today ? "back today" : `back ${inDays(due!, today)}`,
+    item.hints.length > 0 && many(item.hints.length, "hint"),
+  ]
+  const press = button("Try now", () => {
+    tried = id
+    go("#review")
+  })
+  press.ariaLabel = `Try ${item.title} now`
+  return h(
+    "li",
+    {},
+    h("div", {}, h("strong", {}, item.title), h("small", {}, about.filter(Boolean).join(" · "))),
+    press,
+  )
 }
 
 /** answers are only on this device: now and then the app says so */
@@ -226,6 +281,9 @@ let askPutOff = false
 let keys: Record<string, () => void> = {}
 
 function review() {
+  const chosen = tried && app.open().find(({ id }) => id === tried)
+  if (chosen) return ask(chosen)
+  tried = undefined
   const queue = app.queue()
   const card = queue[0]
   if (!card) return go("#")
@@ -260,16 +318,18 @@ function stopwatch() {
   }
 }
 
-const whyAsked = ({ why, changed }: Asked) =>
+const whyAsked = ({ id, why, changed }: Asked) =>
   [
     why === "new" && "New",
-    why === "open" && "Still open",
+    why === "open" && `Still open, since ${dateOf(app.states.get(id)!.openSince!)}`,
     changed && "Its text has changed since your last answer",
   ]
     .filter(Boolean)
     .join(". ")
 
-function ask(card: Asked, left: number) {
+/** `left` in the day's queue; none for one from the list of open ones */
+function ask(card: Asked, left?: number) {
+  const home = left === undefined ? "#open" : "#review"
   const { item, page, gap } = card
   const { lang } = page
   const stop = stopwatch()
@@ -285,7 +345,8 @@ function ask(card: Asked, left: number) {
     const undo = () =>
       void app.undo(event).then(() => {
         say("Taken back.")
-        go("#review")
+        if (home === "#open") tried = undefined
+        go(home)
       })
     const due = app.states.get(card.id)?.due
     const said =
@@ -295,7 +356,10 @@ function ask(card: Asked, left: number) {
           ? `Kept hidden. It comes back ${inDays(due!)}.`
           : `${names[given]}: ${inDays(due!)}.`
     // unless the learner has gone elsewhere meanwhile
-    if (location.hash === "#review") go(app.queue().length ? "#review" : "#")
+    if (location.hash === "#review") {
+      tried = undefined
+      go(home === "#open" || app.queue().length ? home : "#")
+    }
     say(`${said} `, button("Undo", undo, "plain"))
     keys.z = undo
   }
@@ -358,15 +422,23 @@ function ask(card: Asked, left: number) {
     reveal,
     hint,
     item.hidden && hide,
-    button("Not now", () => void answer("not-now"), "plain"),
+    left === undefined
+      ? link("Back to the list", "#open", "button plain")
+      : button("Not now", () => void answer("not-now"), "plain"),
   )
+  // of an open one the hint is offered first (Q-ADR-0011 §2)
+  if (card.why === "open" && item.hints.length) {
+    hint.className = "primary"
+    reveal.className = ""
+    bar.prepend(hint)
+  }
   const about = whyAsked(card)
   show(
     h(
       "p",
       { className: "where" },
       outside(page.title, addressOf(page.id)),
-      h("span", {}, `${left} left`),
+      left !== undefined && h("span", {}, `${left} left`),
     ),
     // a flashcard's title is its front, and may be long; an exercise's is its number
     heading(long ? item.title : "Card", long ? "" : "unseen"),
@@ -377,7 +449,7 @@ function ask(card: Asked, left: number) {
   keys = {
     " ": () => reveal.click(),
     h: () => hint.hidden || hint.click(),
-    n: () => void answer("not-now"),
+    n: () => left !== undefined && void answer("not-now"),
   }
 }
 
@@ -518,12 +590,14 @@ function route() {
     "#review": review,
     "#add": add,
     "#settings": settings,
+    "#open": open,
   }
   void (screens[location.hash] ?? today)()
 }
 addEventListener("hashchange", () => {
   say()
   askPutOff = false
+  tried = undefined
   route()
 })
 

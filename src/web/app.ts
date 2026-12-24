@@ -3,7 +3,7 @@ import { cardsFor, type Site } from "../core/collections.ts"
 import { dayOf, statesOf, type Day, type ItemState } from "../core/dates.ts"
 import { readEvents, stamp, type Answer, type AnswerEvent, type AnyEvent } from "../core/events.ts"
 import { currentIds, type Card } from "../core/items.ts"
-import { queueOf, type Reason } from "../core/queue.ts"
+import { openOf, queueOf, type Reason } from "../core/queue.ts"
 import { getContent, getSite, keepFiles, stylesOf } from "./library.ts"
 import { Store, storeExists, type Content } from "./store.ts"
 
@@ -96,6 +96,11 @@ export class App {
     const { today } = this.now()
     const extra = this.extra.day === today ? this.extra.count : 0
     return queueOf(this.cards, this.states, { today, newPerDay: this.newPerDay + extra })
+  }
+
+  /** what the learner kept hidden and has not solved yet */
+  open(): Asked[] {
+    return openOf(this.cards, this.states)
   }
 
   /** the first storage, and the files for a life without a network */
