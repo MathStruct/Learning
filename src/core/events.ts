@@ -19,6 +19,8 @@ export interface AnswerEvent extends AnyEvent {
   revealed: boolean
   hints: number
   ms: number
+  /** of a program card: which of its questions was asked (§8.5) */
+  seed?: number
 }
 
 export interface UndoEvent extends AnyEvent {

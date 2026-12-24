@@ -84,6 +84,15 @@ files.set(
 )
 publish()
 
+// a card that tries to get at the app and out to the network, and a host that hears of it
+const outside = []
+const elsewhere = await serve((name) => void outside.push(name))
+const module = `${sites.address}${base}/static/programs/hostile.1.js`
+files.set(
+  `${base}/static/programs/hostile.1.js`,
+  await readFile(new URL("hostile.js", import.meta.url)),
+)
+
 const out = await mkdtemp(path.join(tmpdir(), "learning-app-"))
 execFileSync("node", ["build.mjs", out], { env: { ...process.env, SITES: sites.address } })
 const server = await serve((name) => readFile(path.join(out, name === "/" ? "index.html" : name)))
@@ -287,7 +296,11 @@ try {
   requires["Notes/One"] = [{ page: "Cards", title: "Chapter 10 Cards" }]
   pages.Cards.items.push(
     item({ id: "y", kind: "flashcard", ask: "recall", title: "New", front: "<p>First.</p>" }),
-    item({ id: "p", kind: "program", ask: "play", title: "Runs", front: "<p>Runs.</p>" }),
+    item({
+      ...{ id: "p", kind: "program", ask: "play", title: "Runs", front: "<p>Runs.</p>" },
+      ...{ back: "", hidden: false, files: [module] },
+      program: { module, parameters: { outside: elsewhere.address } },
+    }),
   )
   pages["Exercises/Two"].items.push(item({ id: "e", title: "Exercise 2.5", front: "<p>Do E.</p>" }))
   publish()
@@ -296,20 +309,65 @@ try {
   await press("Add what Chapter 2 Exercises builds on")
   await sees("Added what Chapter 2 Exercises builds on.")
   assert.equal(await page.getByText(/^Builds on/).count(), 0)
-  // begun: a (not today's order), b, c, g~1, x; new: y before d and e, and no program
+  // begun: a (not today's order), b, c, g~1, x; new: y and the program before d and e
   await press(/^Learn \d+ more new cards$/)
   await sees("First.")
   await press("Not now")
-  await sees(/^Do [DE]\.$/)
 
-  const strange = requests.filter(
-    (url) => ![address, sites.address, `blob:${address}`].some((own) => url.startsWith(own)),
+  // a program card: started by hand, in a frame without the app's rights; it says its grade
+  await sees("Runs.")
+  const frame = page.frameLocator("iframe.program")
+  assert.equal(await page.locator("iframe").count(), 0)
+  await page.keyboard.press("Space")
+  await frame.getByText("seed").waitFor()
+  assert.equal(await page.locator("iframe").getAttribute("sandbox"), "allow-scripts")
+  // it has tried all it can before it shows its button
+  const tried = JSON.parse(await frame.locator("output").innerText({ timeout: 20_000 }))
+  assert.equal(tried.origin, "null")
+  assert.deepEqual(tried.reached, [])
+  assert.deepEqual(outside, [])
+  // what it says that is no grade, or is said by another window, is not heard; its height is
+  await page.evaluate(() => postMessage({ grade: "easy" }, "*"))
+  await page.waitForFunction(() => document.querySelector("iframe").offsetHeight === 4000)
+  assert.equal(await page.getByRole("button", { name: "Next" }).count(), 0)
+  await frame.getByRole("button", { name: "Right" }).click()
+  await sees("Good: in 2 days.")
+  // the card stays, and what it says next changes nothing
+  await frame.getByText("It was right.").waitFor()
+  // taken back, it is asked again, with another question, and without a network
+  await press("Undo")
+  await sees("Taken back.")
+  await sites.stop()
+  await browser.setOffline(true)
+  await press("Start")
+  const again = JSON.parse(await frame.locator("output").innerText({ timeout: 20_000 }))
+  assert.notEqual(again.seed, tried.seed)
+  await frame.getByRole("button", { name: "Right" }).click()
+  await press("Next")
+  await sees(/^Do [DE]\.$/)
+  await browser.setOffline(false)
+  await page.goto(`${address}#settings`)
+  const [saved] = await Promise.all([page.waitForEvent("download"), press("Save a backup")])
+  const lines = (await readFile(await saved.path(), "utf8")).trim().split("\n")
+  assert.deepEqual(
+    lines
+      .map((line) => JSON.parse(line))
+      .filter(({ item }) => item?.endsWith("Cards#p"))
+      .map(({ answer, revealed, hints, seed }) => ({ answer, revealed, hints, seed })),
+    [tried, again].map(({ seed }) => ({ answer: "good", revealed: true, hints: 0, seed })),
   )
+  assert.deepEqual(errors.splice(0), [])
+
+  // a request that the policy stopped is in the list too: of the card's, the other host tells
+  const own = [address, sites.address, `blob:${address}`, elsewhere.address, "blob:null/"]
+  const strange = requests.filter((url) => !own.some((start) => url.startsWith(start)))
   assert.deepEqual(strange, [])
+  await fetch(`${elsewhere.address}/heard`)
+  assert.deepEqual(outside, ["/heard"])
   assert.deepEqual(errors, [])
   console.log("ok")
 } finally {
   await browser.close()
-  await Promise.all([server.stop(), sites.stop()])
+  await Promise.all([server, sites, elsewhere].map(({ stop }) => stop()))
   for (const folder of [profile, out]) await rm(folder, { recursive: true, force: true })
 }

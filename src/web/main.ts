@@ -5,6 +5,7 @@ import type { Answer } from "../core/events.ts"
 import { App, type Asked } from "./app.ts"
 import { button, h, listed, many, published } from "./dom.ts"
 import { addressOf, getSite, known } from "./library.ts"
+import { frameFor, grades } from "./program.ts"
 
 const app = await App.start()
 const main = document.querySelector("main")!
@@ -300,7 +301,6 @@ function siteChoice(site: Site) {
 
 // the review
 
-const grades = ["again", "hard", "good", "easy"] as const
 const names: Record<string, string> = { again: "Again", hard: "Hard", good: "Good", easy: "Easy" }
 /** cards put off are asked again once the learner says so */
 let askPutOff = false
@@ -362,10 +362,12 @@ function ask(card: Asked, left?: number) {
   const stop = stopwatch()
   let hints = 0
 
-  const answer = async (given: Answer) => {
+  /** `seed` of a program card, which stays and shows what was right; the others make way */
+  const answer = async (given: Answer, seed?: number) => {
     keys = {}
     for (const button of main.querySelectorAll("button")) button.disabled = true
-    const event = await app.answer(card, given, { hints, ms: stop() }).catch((error: Error) => {
+    const seen = { hints, ms: stop(), ...(seed === undefined ? {} : { seed }) }
+    const event = await app.answer(card, given, seen).catch((error: Error) => {
       say(`Your answer could not be stored: ${error.message}`)
       throw error
     })
@@ -382,13 +384,42 @@ function ask(card: Asked, left?: number) {
         : given === "unknown-hidden"
           ? `Kept hidden. It comes back ${inDays(due!)}.`
           : `${names[given]}: ${inDays(due!)}.`
-    // unless the learner has gone elsewhere meanwhile
-    if (location.hash === "#review") {
+    const next = () => {
       tried = undefined
       go(home === "#open" || app.queue().length ? home : "#")
     }
+    // unless the learner has gone elsewhere meanwhile
+    if (location.hash === "#review") {
+      if (seed === undefined) next()
+      else if (bar.isConnected) {
+        const on = button("Next", () => (say(), next()), "primary")
+        bar.replaceChildren(on)
+        on.focus({ preventScroll: true })
+        keys[" "] = () => on.click()
+      }
+    }
     say(`${said} `, button("Undo", undo, "plain"))
     keys.z = undo
+  }
+
+  /** runs a program card, which gives the grade itself */
+  const run = async () => {
+    const [seed] = crypto.getRandomValues(new Uint32Array(1)) as unknown as [number]
+    const failed = (why: string) => {
+      console.error(why)
+      back.replaceChildren(h("p", { role: "status" }, "This card does not run here."))
+    }
+    reveal.remove()
+    back.hidden = false
+    try {
+      const answered = (grade: Answer) => void answer(grade, seed)
+      const frame = await frameFor(item, { seed, lang }, { answered, failed })
+      if (!back.isConnected) return
+      back.replaceChildren(frame)
+      frame.focus({ preventScroll: true })
+    } catch (error) {
+      failed(String(error))
+    }
   }
 
   const back = h("div", { className: "back", hidden: true })
@@ -410,10 +441,14 @@ function ask(card: Asked, left?: number) {
   })
   hint.hidden = !item.hints.length
 
+  const play = item.ask === "play"
   const long = item.ask === "solve" || item.ask === "prove"
   const reveal = button(
-    { solve: "Show solution", prove: "Show proof" }[item.ask as string] ?? "Show answer",
+    { solve: "Show solution", prove: "Show proof", play: "Start" }[item.ask as string] ??
+      "Show answer",
     () => {
+      // by the learner's hand, so that a card that hangs does not do so at each start of the app
+      if (play) return void run()
       const { at } = app.now()
       const due = dueAfter(app.historyOf(card.id), card.id, at, grades)
       front.classList.add("shown")
