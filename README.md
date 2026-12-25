@@ -6,9 +6,8 @@ has no server, no account and no analytics. A learner's answers stay in their br
 saved as a file. It works without a network and can be installed.
 
 Nothing is stored before the learner adds a collection. Then the app keeps the collection, its
-styles, fonts and images, and the answers. It asks the sites for changes when it starts. Its only
-other request is for the fonts of TikZ drawings, from cdn.jsdelivr.net, if a chosen page has any;
-these drawings' labels may look wrong without a network.
+styles, fonts and images, and the answers. It asks the sites for changes when it starts, and makes
+no other request.
 
 ## The parts
 
